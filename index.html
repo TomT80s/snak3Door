@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SNAK3DOOOR</title>
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load Pixel Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Crazy Thunder Road Palette */
+            --bg-color: #d4d4d4; /* Gritty Off-White/Gray */
+            --fg-color: #050505; /* Pure Ink Black */
+            --accent-color: #ff007f; /* Blistering Magenta */
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            font-family: 'VT323', monospace;
+            touch-action: none;
+            color: var(--fg-color);
+            user-select: none;
+        }
+
+        /* The canvas gets scaled up to create real chunky pixels */
+        #game-container canvas, #melt-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw !important;
+            height: 100vh !important;
+            z-index: 1;
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        
+        #melt-canvas {
+            z-index: 2; /* Sits above game, below UI */
+            pointer-events: none;
+        }
+
+        /* Grain/Halftone Overlay */
+        #lcd-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            pointer-events: none;
+            background-image: radial-gradient(var(--fg-color) 10%, transparent 15%);
+            background-size: 4px 4px;
+            opacity: 0.15;
+        }
+
+        #screen-shadow {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 6;
+            pointer-events: none;
+            box-shadow: inset 0 0 80px rgba(0,0,0,0.6);
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 25px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 2.5rem;
+            font-weight: normal;
+            letter-spacing: 2px;
+            color: var(--fg-color);
+            text-shadow: 2px 2px 0 var(--accent-color);
+        }
+
+        .score-box {
+            font-size: 2rem;
+            background: var(--fg-color);
+            color: var(--bg-color);
+            padding: 2px 10px;
+            border-bottom: 4px solid var(--accent-color);
+        }
+
+        .instructions {
+            text-align: center;
+            padding: 15px;
+            font-size: 1.2rem;
+            letter-spacing: 1px;
+            background: rgba(212, 212, 212, 0.95);
+            border-top: 4px solid var(--fg-color);
+        }
+
+        .instruction-keys {
+            display: none;
+        }
+
+        /* --- Crazy Thunder Manga Poster Aesthetic --- */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-color);
+            z-index: 20;
+            overflow: hidden;
+            pointer-events: auto;
+        }
+
+        /* Halftone Background */
+        .poster-bg {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: radial-gradient(var(--fg-color) 20%, transparent 20%);
+            background-size: 6px 6px;
+            opacity: 0.3;
+        }
+
+        /* Heavy abstract ink shape cutting across */
+        .poster-ink {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 75%;
+            background: var(--fg-color);
+            clip-path: polygon(0 0, 100% 0, 100% 60%, 0 100%);
+        }
+
+        .poster-content {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 2;
+        }
+
+        .title-group {
+            position: relative;
+            transform: skew(0deg, -5deg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 10vh;
+        }
+
+        .title-jp {
+            font-family: 'DotGothic16', sans-serif;
+            font-size: 5rem;
+            line-height: 0.8;
+            color: var(--accent-color);
+            font-weight: bold;
+            text-shadow: 4px 4px 0 var(--fg-color), -2px -2px 0 var(--bg-color);
+            letter-spacing: -2px;
+            white-space: nowrap;
+            margin-bottom: -15px;
+            z-index: 2;
+        }
+
+        .title-en {
+            font-size: 6rem;
+            color: var(--bg-color);
+            text-shadow: 4px 4px 0 var(--fg-color), -2px -2px 0 var(--accent-color);
+            letter-spacing: 2px;
+            z-index: 3;
+            line-height: 0.8;
+        }
+
+        .poster-subtitle {
+            background: var(--accent-color);
+            color: var(--fg-color);
+            font-size: 1.5rem;
+            padding: 2px 20px;
+            margin-top: 10px;
+            transform: skew(0deg, -5deg);
+            box-shadow: 4px 4px 0 var(--fg-color);
+            font-weight: bold;
+        }
+
+        .button-container {
+            margin-top: 80px;
+            transform: skew(0deg, -5deg);
+        }
+
+        button {
+            background: var(--fg-color);
+            color: var(--bg-color);
+            border: 4px solid var(--accent-color);
+            padding: 15px 40px;
+            font-size: 3rem;
+            font-family: 'VT323', monospace;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 8px 8px 0 var(--accent-color);
+            transition: all 0.1s;
+        }
+
+        button:active {
+            transform: translate(4px, 4px);
+            box-shadow: 4px 4px 0 var(--accent-color);
+        }
+
+        /* Fake Japanese Cinema Credits Block */
+        .credits-block {
+            position: absolute;
+            bottom: 10px;
+            right: 15px;
+            display: flex;
+            gap: 15px;
+            font-family: 'DotGothic16', sans-serif;
+            color: var(--fg-color);
+            font-size: 0.8rem;
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            height: 120px;
+        }
+        
+        .credits-block div {
+            border-left: 1px solid var(--fg-color);
+            padding-left: 5px;
+        }
+
+        .blink {
+            animation: blinker 0.8s steps(2, start) infinite;
+        }
+
+        @keyframes blinker {
+            to { visibility: hidden; }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container"></div>
+    <canvas id="melt-canvas" class="hidden"></canvas>
+    <div id="lcd-overlay"></div>
+    <div id="screen-shadow"></div>
+
+    <div id="ui-layer">
+        <div class="header">
+            <h1>SNAK3DOOOR</h1>
+            <div class="score-box">SCR:<span id="score">000</span></div>
+        </div>
+        <div class="instructions">
+            [SWIPE TO MOVE] [WALLS WRAP]<br>
+            <span class="instruction-keys">[ARROWS TO PLAY]</span>
+        </div>
+    </div>
+
+    <!-- Start Splash Screen (Crazy Thunder Aesthetic) -->
+    <div id="start-screen" class="overlay">
+        <div class="poster-bg"></div>
+        <div class="poster-ink"></div>
+        <div class="poster-content">
+            <div class="title-group">
+                <div class="title-jp">狂い咲きスネーク</div> <!-- "Crazy Blooming Snake" -->
+                <div class="title-en">SNAK3DOOOR</div>
+            </div>
+            <div class="poster-subtitle">THE ULTIMATE ISOMETRIC DEATH RIDE!</div>
+            
+            <div class="button-container">
+                <button id="start-btn" class="blink">INSERT COIN</button>
+            </div>
+        </div>
+        <div class="credits-block">
+            <div>監督 石井聰亙</div>
+            <div>主演 鉄人暴走族</div>
+            <div>音楽 ロックンロール</div>
+        </div>
+    </div>
+
+    <!-- Game Over Splash Screen -->
+    <div id="game-over-screen" class="overlay hidden">
+        <div class="poster-bg"></div>
+        <div class="poster-ink" style="clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 100%); bottom: 0; top: auto; height: 80%;"></div>
+        <div class="poster-content">
+            <div class="title-group">
+                <div class="title-jp" style="color: var(--bg-color); text-shadow: 4px 4px 0 var(--fg-color);">ゲームオーバー</div> <!-- "Game Over" -->
+                <div class="title-en" style="color: var(--accent-color);">FATAL CRASH</div>
+            </div>
+            <div class="poster-subtitle" style="background: var(--bg-color); color: var(--fg-color);">FINAL SCORE: <span id="final-score">000</span></div>
+            
+            <div class="button-container">
+                <button id="continue-btn" class="blink">CONTINUE?</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration & Constants ---
+        const GRID_SIZE = 11; 
+        const HALF_GRID = Math.floor(GRID_SIZE / 2); 
+        
+        const TICK_RATE_START = 500; 
+        const TICK_RATE_MIN = 100;   
+        const SPEED_INCREASE = 15;   
+        
+        const PIXEL_SCALE = window.innerWidth < 600 ? 3 : 4; 
+
+        // Match CSS Palette
+        const COLOR_BG_HEX = 0xd4d4d4;
+        const COLOR_FG_HEX = 0x050505;
+        const COLOR_ACCENT_HEX = 0xff007f;
+        const COLOR_FG_CSS = '#050505';
+        const COLOR_ACCENT_CSS = '#ff007f';
+
+        // Base 3D World Axes for Movement
+        const BASE_DIRECTIONS = [
+            new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(-1, 0, 0),
+            new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(0, -1, 0),
+            new THREE.Vector3(0, 0, 1),
+            new THREE.Vector3(0, 0, -1)
+        ];
+
+        // --- Game State ---
+        let scene, camera, renderer;
+        let worldGroup; 
+        
+        let snake = []; 
+        let currentDir = BASE_DIRECTIONS[0].clone();
+        let directionQueue = [];
+        let foodPos = new THREE.Vector3();
+        
+        let score = 0;
+        let tickRate = TICK_RATE_START;
+        let lastTickTime = 0;
+        let gameActive = false;
+        
+        // Three.js Objects
+        let headMesh;
+        let bodyInstancedMesh;
+        const dummy = new THREE.Object3D();
+        let foodMesh;
+        let foodHelpers; 
+
+        // Boundaries
+        const WALL_MIN = -HALF_GRID - 0.5;
+        const WALL_MAX = HALF_GRID + 0.5;
+
+        // UI & Canvas Elements
+        const scoreEl = document.getElementById('score');
+        const finalScoreEl = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startBtn = document.getElementById('start-btn');
+        const continueBtn = document.getElementById('continue-btn');
+        const meltCanvas = document.getElementById('melt-canvas');
+        const meltCtx = meltCanvas.getContext('2d');
+
+        // Melt Animation State
+        let melting = false;
+        let meltDrops = [];
+        const MELT_FONT_SIZE = 16;
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        if (window.matchMedia("(pointer: fine)").matches) {
+            document.querySelector('.instruction-keys').style.display = 'inline';
+        }
+
+        function formatScore(s) {
+            return s.toString().padStart(3, '0');
+        }
+
+        // --- Initialization ---
+        window.onload = function() {
+            init();
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(COLOR_BG_HEX);
+
+            worldGroup = new THREE.Group();
+            scene.add(worldGroup);
+
+            // Setup Camera
+            const aspect = window.innerWidth / window.innerHeight;
+            const d = 11; 
+            camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 1, 1000);
+            camera.position.set(20, 20, 20);
+            camera.lookAt(0, 0, 0);
+
+            // Setup Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+            renderer.setSize(window.innerWidth / PIXEL_SCALE, window.innerHeight / PIXEL_SCALE, false);
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            createEnvironment();
+            createGameObjects();
+
+            // Event Listeners
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('touchstart', handleTouchStart, { passive: false });
+            document.addEventListener('touchend', handleTouchEnd, { passive: false });
+            document.addEventListener('keydown', handleKeyDown);
+
+            startBtn.addEventListener('click', startGame);
+            continueBtn.addEventListener('click', returnToHome);
+
+            spawnFood(); 
+            animate(0);
+        }
+
+        function createEnvironment() {
+            const lineMatSolid = new THREE.LineBasicMaterial({ color: COLOR_FG_HEX, linewidth: 1 });
+            const boxGeo = new THREE.BoxGeometry(GRID_SIZE, GRID_SIZE, GRID_SIZE);
+            const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+            const boxOutline = new THREE.LineSegments(edgesGeo, lineMatSolid);
+            worldGroup.add(boxOutline);
+        }
+
+        function createGameObjects() {
+            const flatMaterial = new THREE.MeshBasicMaterial({ color: COLOR_FG_HEX });
+            const accentMaterial = new THREE.MeshBasicMaterial({ color: COLOR_ACCENT_HEX });
+
+            // Snake Head & Body (Ink Black)
+            const headGeo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+            headMesh = new THREE.Mesh(headGeo, flatMaterial);
+            worldGroup.add(headMesh); 
+
+            const bodyGeo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+            bodyInstancedMesh = new THREE.InstancedMesh(bodyGeo, flatMaterial, Math.pow(GRID_SIZE, 3));
+            bodyInstancedMesh.count = 0;
+            worldGroup.add(bodyInstancedMesh); 
+
+            // Food target (Neon Magenta)
+            const foodGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+            foodMesh = new THREE.Mesh(foodGeo, accentMaterial);
+            worldGroup.add(foodMesh); 
+
+            // Target lines (Magenta)
+            const lineMatFaint = new THREE.LineBasicMaterial({ color: COLOR_ACCENT_HEX, transparent: true, opacity: 0.4 });
+            const helpersGeo = new THREE.BufferGeometry();
+            foodHelpers = new THREE.LineSegments(helpersGeo, lineMatFaint);
+            worldGroup.add(foodHelpers);
+        }
+
+        // --- Game Flow Logic ---
+
+        function startGame() {
+            snake = [
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(-1, 0, 0),
+                new THREE.Vector3(-2, 0, 0)
+            ];
+            currentDir = BASE_DIRECTIONS[0].clone();
+            directionQueue = [];
+            score = 0;
+            tickRate = TICK_RATE_START;
+            
+            scoreEl.innerText = formatScore(score);
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            meltCanvas.classList.add('hidden');
+            
+            spawnFood();
+            updateMeshes();
+            
+            gameActive = true;
+            lastTickTime = performance.now();
+        }
+
+        function gameOver() {
+            gameActive = false; 
+            startMeltAnimation();
+        }
+
+        function returnToHome() {
+            gameOverScreen.classList.add('hidden');
+            meltCanvas.classList.add('hidden');
+            meltCtx.clearRect(0, 0, meltCanvas.width, meltCanvas.height);
+            
+            scoreEl.innerText = '000';
+            startScreen.classList.remove('hidden');
+        }
+
+        // --- Melt Animation Logic (Magenta & Black Ink) ---
+
+        function startMeltAnimation() {
+            melting = true;
+            meltCanvas.classList.remove('hidden');
+            
+            meltCanvas.width = window.innerWidth / PIXEL_SCALE;
+            meltCanvas.height = window.innerHeight / PIXEL_SCALE;
+            
+            meltCtx.font = `bold ${MELT_FONT_SIZE}px 'DotGothic16', monospace`;
+            meltCtx.textBaseline = 'top';
+
+            const columns = Math.ceil(meltCanvas.width / MELT_FONT_SIZE);
+            meltDrops = [];
+            
+            for(let i = 0; i < columns; i++) {
+                meltDrops[i] = -Math.random() * 15; // Deeper stagger
+            }
+
+            drawMelt();
+        }
+
+        function drawMelt() {
+            if (!melting) return;
+
+            let allDone = true;
+
+            for(let i = 0; i < meltDrops.length; i++) {
+                let x = i * MELT_FONT_SIZE;
+                let y = meltDrops[i] * MELT_FONT_SIZE;
+
+                if (y < meltCanvas.height + MELT_FONT_SIZE) {
+                    // Fill trail with pure black
+                    meltCtx.fillStyle = COLOR_FG_CSS; 
+                    meltCtx.fillRect(x, 0, MELT_FONT_SIZE, Math.max(0, y));
+                    
+                    // Draw laughing katakana in magenta at the edge
+                    meltCtx.fillStyle = COLOR_ACCENT_CSS; 
+                    const chars = ["ハ", "フ", "ヒ", "悪", "死"];
+                    const char = chars[Math.floor(Math.random() * chars.length)];
+                    meltCtx.fillText(char, x, y);
+
+                    meltDrops[i] += 0.3 + Math.random() * 0.2; 
+                    allDone = false;
+                } else {
+                    meltCtx.fillStyle = COLOR_FG_CSS; 
+                    meltCtx.fillRect(x, 0, MELT_FONT_SIZE, meltCanvas.height + 10);
+                }
+            }
+
+            if (!allDone) {
+                requestAnimationFrame(drawMelt);
+            } else {
+                melting = false;
+                setTimeout(() => {
+                    finalScoreEl.innerText = formatScore(score);
+                    gameOverScreen.classList.remove('hidden');
+                }, 600);
+            }
+        }
+
+        // --- Core Game Mechanics ---
+
+        function updateFoodHelpers() {
+            const points = [];
+            const s = 0.25; 
+            const offsets = [
+                [s,s,s], [s,s,-s], [s,-s,s], [s,-s,-s],
+                [-s,s,s], [-s,s,-s], [-s,-s,s], [-s,-s,-s]
+            ];
+
+            offsets.forEach(offset => {
+                const vx = foodPos.x + offset[0];
+                const vy = foodPos.y + offset[1];
+                const vz = foodPos.z + offset[2];
+                
+                points.push(vx, vy, vz, WALL_MIN, vy, vz);
+                points.push(vx, vy, vz, WALL_MAX, vy, vz);
+                points.push(vx, vy, vz, vx, WALL_MIN, vz);
+                points.push(vx, vy, vz, vx, WALL_MAX, vz);
+                points.push(vx, vy, vz, vx, vy, WALL_MIN);
+                points.push(vx, vy, vz, vx, vy, WALL_MAX);
+            });
+
+            foodHelpers.geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+        }
+
+        function spawnFood() {
+            let valid = false;
+            let rx, ry, rz;
+            
+            while (!valid) {
+                rx = Math.floor(Math.random() * GRID_SIZE) - HALF_GRID;
+                ry = Math.floor(Math.random() * GRID_SIZE) - HALF_GRID;
+                rz = Math.floor(Math.random() * GRID_SIZE) - HALF_GRID;
+                
+                valid = true;
+                for (let i = 0; i < snake.length; i++) {
+                    if (snake[i].x === rx && snake[i].y === ry && snake[i].z === rz) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            foodPos.set(rx, ry, rz);
+            foodMesh.position.copy(foodPos);
+            updateFoodHelpers();
+        }
+
+        function updateGameState() {
+            if (!gameActive) return;
+
+            if (directionQueue.length > 0) {
+                const nextDir = directionQueue.shift();
+                if (nextDir.x !== -currentDir.x || nextDir.y !== -currentDir.y || nextDir.z !== -currentDir.z) {
+                    currentDir.copy(nextDir);
+                }
+            }
+
+            const head = snake[0];
+            const newHead = head.clone().add(currentDir);
+
+            if (newHead.x < -HALF_GRID) newHead.x = HALF_GRID;
+            else if (newHead.x > HALF_GRID) newHead.x = -HALF_GRID;
+            
+            if (newHead.y < -HALF_GRID) newHead.y = HALF_GRID;
+            else if (newHead.y > HALF_GRID) newHead.y = -HALF_GRID;
+            
+            if (newHead.z < -HALF_GRID) newHead.z = HALF_GRID;
+            else if (newHead.z > HALF_GRID) newHead.z = -HALF_GRID;
+
+            for (let i = 0; i < snake.length - 1; i++) {
+                if (newHead.equals(snake[i])) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            snake.unshift(newHead);
+
+            if (newHead.equals(foodPos)) {
+                score += 10;
+                scoreEl.innerText = formatScore(score);
+                tickRate = Math.max(TICK_RATE_MIN, tickRate - SPEED_INCREASE);
+                spawnFood();
+            } else {
+                snake.pop(); 
+            }
+
+            updateMeshes();
+        }
+
+        function updateMeshes() {
+            headMesh.position.copy(snake[0]);
+
+            bodyInstancedMesh.count = snake.length - 1;
+            for (let i = 1; i < snake.length; i++) {
+                dummy.position.copy(snake[i]);
+                dummy.updateMatrix();
+                bodyInstancedMesh.setMatrixAt(i - 1, dummy.matrix);
+            }
+            bodyInstancedMesh.instanceMatrix.needsUpdate = true;
+        }
+
+        // --- Dynamic Input Mapping System ---
+        
+        function getDynamicDirection(screenDx, screenDy) {
+            const targetAngle = Math.atan2(screenDy, screenDx);
+            let bestDir = null;
+            let minDiff = Infinity;
+
+            for (let dir of BASE_DIRECTIONS) {
+                const p0 = new THREE.Vector3(0, 0, 0);
+                p0.applyMatrix4(worldGroup.matrixWorld);
+                p0.project(camera);
+
+                const p1 = dir.clone();
+                p1.applyMatrix4(worldGroup.matrixWorld);
+                p1.project(camera);
+
+                const projDx = p1.x - p0.x;
+                const projDy = p1.y - p0.y; 
+                
+                if (Math.hypot(projDx, projDy) < 0.001) continue;
+
+                const projAngle = Math.atan2(projDy, projDx);
+
+                let diff = Math.abs(targetAngle - projAngle);
+                if (diff > Math.PI) diff = 2 * Math.PI - diff;
+
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    bestDir = dir;
+                }
+            }
+
+            return bestDir;
+        }
+
+        function queueDirection(vector) {
+            if (!vector) return;
+            if (directionQueue.length < 2) {
+                const lastDir = directionQueue.length > 0 ? directionQueue[directionQueue.length - 1] : currentDir;
+                if (vector.x !== -lastDir.x || vector.y !== -lastDir.y || vector.z !== -lastDir.z) {
+                    if(!vector.equals(lastDir)) {
+                         directionQueue.push(vector.clone());
+                    }
+                }
+            }
+        }
+
+        function handleTouchStart(e) {
+            if(!gameActive) return;
+            if (e.target.tagName === 'CANVAS') e.preventDefault(); 
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        }
+
+        function handleTouchEnd(e) {
+            if(!gameActive) return;
+            if (e.target.tagName === 'CANVAS') e.preventDefault();
+            
+            const dx = e.changedTouches[0].screenX - touchStartX;
+            const dy = touchStartY - e.changedTouches[0].screenY; 
+
+            if (Math.hypot(dx, dy) < 30) return; 
+
+            const mappedDir = getDynamicDirection(dx, dy);
+            queueDirection(mappedDir);
+        }
+
+        function handleKeyDown(e) {
+            if (!gameActive) return;
+            if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].indexOf(e.code) > -1) e.preventDefault();
+
+            let dx = 0, dy = 0;
+            switch(e.key.toLowerCase()) {
+                case 'arrowup': case 'w': dy = 1; break;   
+                case 'arrowdown': case 's': dy = -1; break; 
+                case 'arrowright': case 'd': dx = 1; break; 
+                case 'arrowleft': case 'a': dx = -1; break; 
+            }
+
+            if (dx !== 0 || dy !== 0) {
+                const mappedDir = getDynamicDirection(dx, dy);
+                queueDirection(mappedDir);
+            }
+        }
+
+        // --- Render Loop ---
+
+        function onWindowResize() {
+            const aspect = window.innerWidth / window.innerHeight;
+            const d = 11;
+            camera.left = -d * aspect;
+            camera.right = d * aspect;
+            camera.top = d;
+            camera.bottom = -d;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth / PIXEL_SCALE, window.innerHeight / PIXEL_SCALE, false);
+            
+            if (melting) {
+                meltCanvas.width = window.innerWidth / PIXEL_SCALE;
+                meltCanvas.height = window.innerHeight / PIXEL_SCALE;
+                meltCtx.font = `bold ${MELT_FONT_SIZE}px 'DotGothic16', monospace`;
+                meltCtx.textBaseline = 'top';
+            }
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            if (worldGroup && !melting && gameActive) {
+                worldGroup.rotation.y += 0.003; 
+            }
+
+            if (gameActive) {
+                if (time - lastTickTime > tickRate) {
+                    updateGameState();
+                    lastTickTime = time;
+                }
+
+                if (foodMesh) {
+                    const isVisible = Math.floor(time / 250) % 2 === 0;
+                    foodMesh.visible = isVisible;
+                    foodHelpers.visible = isVisible;
+                }
+            } else {
+                if (foodMesh) foodMesh.visible = true;
+                if (foodHelpers) foodHelpers.visible = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
